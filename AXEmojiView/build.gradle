@@ -1,53 +1,63 @@
-// Top-level build file where you can add configuration options common to all sub-projects/modules.
-buildscript {
-    repositories {
-        google()
-        mavenCentral()
-    }
-    dependencies {
-        classpath "com.android.tools.build:gradle:4.2.2"
-
-        // NOTE: Do not place your application dependencies here; they belong
-        // in the individual module build.gradle files
-    }
-}
-
 plugins {
-    id("io.github.gradle-nexus.publish-plugin") version "1.1.0"
+    id 'com.android.application' version '8.9.2' apply false
+    id 'com.android.library' version '8.9.2' apply false
+    id 'io.github.gradle-nexus.publish-plugin' version '2.0.0'
 }
 
-allprojects {
-    repositories {
-        maven { url 'https://maven.google.com' }
-        mavenCentral()
+ext {
+    androidConfig = [
+            compileSdk: 35,
+            targetSdk : 35,
+            minSdk    : 16,
+    ]
+    javaCompatibility = JavaVersion.VERSION_1_8
+    versions = [
+            appcompat           : '1.7.1',
+            annotation          : '1.9.1',
+            constraintlayout    : '2.2.1',
+            core                : '1.16.0',
+            espresso            : '3.7.0',
+            glide               : '5.0.5',
+            junit4              : '4.13.2',
+            androidxTestExtJunit: '1.2.1',
+            recyclerview        : '1.4.0',
+            cardview            : '1.0.0',
+    ]
+}
+
+ext.deployInfo = new Properties()
+file('deploy.settings').withInputStream { stream ->
+    ext.deployInfo.load(stream)
+}
+
+tasks.register('clean', Delete) {
+    delete rootProject.layout.buildDirectory.get().asFile
+}
+
+ext['signing.keyId'] = ''
+ext['signing.password'] = ''
+ext['signing.key'] = ''
+ext['sonatypeStagingProfileId'] = ''
+ext['ossrhUsername'] = ''
+ext['ossrhPassword'] = ''
+
+File localPropertiesFile = rootProject.file('local.properties')
+if (localPropertiesFile.exists()) {
+    Properties localProperties = new Properties()
+    localPropertiesFile.withInputStream { stream ->
+        localProperties.load(stream)
     }
+    localProperties.each { name, value -> ext[name] = value }
 }
-
-task clean(type: Delete) {
-    delete rootProject.buildDir
-}
-
-ext["signing.keyId"] = ''
-ext["signing.password"] = ''
-ext["signing.key"] = ''
-ext["sonatypeStagingProfileId"] = ''
-ext["ossrhUsername"] = ''
-ext["ossrhPassword"] = ''
-
-File secretPropsFile = project.rootProject.file('local.properties')
-Properties p = new Properties()
-new FileInputStream(secretPropsFile).withCloseable { is -> p.load(is) }
-p.each { name, value -> ext[name] = value }
 
 nexusPublishing {
     repositories {
         sonatype {
-            stagingProfileId = rootProject.ext["sonatypeStagingProfileId"]
-            username = rootProject.ext["ossrhUsername"]
-            password = rootProject.ext["ossrhPassword"]
-            nexusUrl.set(uri("https://s01.oss.sonatype.org/service/local/"))
-            snapshotRepositoryUrl.set(uri("https://s01.oss.sonatype.org/content/repositories/snapshots/"))
+            stagingProfileId = rootProject.ext['sonatypeStagingProfileId']
+            username = rootProject.ext['ossrhUsername']
+            password = rootProject.ext['ossrhPassword']
+            nexusUrl.set(uri('https://s01.oss.sonatype.org/service/local/'))
+            snapshotRepositoryUrl.set(uri('https://s01.oss.sonatype.org/content/repositories/snapshots/'))
         }
     }
 }
-

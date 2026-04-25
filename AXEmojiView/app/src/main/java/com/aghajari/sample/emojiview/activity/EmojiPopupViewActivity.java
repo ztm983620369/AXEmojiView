@@ -1,19 +1,17 @@
 package com.aghajari.sample.emojiview.activity;
 
 import android.graphics.Color;
-import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.text.TextUtils;
-import android.widget.FrameLayout;
+import android.view.MotionEvent;
+import android.widget.Toast;
+import android.view.View;
 
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.appcompat.content.res.AppCompatResources;
 import androidx.appcompat.widget.AppCompatImageView;
-import androidx.core.graphics.drawable.DrawableCompat;
 
 import com.aghajari.emojiview.AXEmojiManager;
 import com.aghajari.emojiview.AXEmojiUtils;
-import com.aghajari.emojiview.listener.SimplePopupAdapter;
 import com.aghajari.emojiview.search.AXEmojiSearchView;
 import com.aghajari.emojiview.view.AXEmojiEditText;
 import com.aghajari.emojiview.view.AXEmojiPager;
@@ -21,16 +19,19 @@ import com.aghajari.emojiview.view.AXEmojiPopupLayout;
 import com.aghajari.emojiview.view.AXEmojiTextView;
 import com.aghajari.sample.emojiview.R;
 import com.aghajari.sample.emojiview.UI;
+import com.aghajari.sample.emojiview.panel.ChatInputPanelHost;
+import com.aghajari.sample.emojiview.panel.ChatInputPanelController;
 
 public class EmojiPopupViewActivity extends AppCompatActivity {
     AXEmojiPopupLayout layout;
+    ChatInputPanelHost panelHost;
 
-    FrameLayout edtParent;
+    View edtParent;
     AXEmojiEditText edt;
+    AppCompatImageView plusImg;
     AppCompatImageView emojiImg;
     AXEmojiTextView textView;
-
-    private boolean isShowing = false;
+    ChatInputPanelController inputPanelController;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -52,13 +53,16 @@ public class EmojiPopupViewActivity extends AppCompatActivity {
         // get emoji edit text
         edtParent = findViewById(R.id.edt_parent);
         edt = findViewById(R.id.edt);
-        emojiImg = findViewById(R.id.imageView);
+        plusImg = findViewById(R.id.plusView);
+        emojiImg = findViewById(R.id.emojiView);
         textView = findViewById(R.id.textview);
 
         AXEmojiPager emojiPager = UI.loadView(this,edt);
+        panelHost = new ChatInputPanelHost(this, emojiPager);
 
         // create emoji popup
-        layout.initPopupView(emojiPager);
+        layout.initPopupView(panelHost);
+        inputPanelController = new ChatInputPanelController(this, layout, panelHost, edt, plusImg, emojiImg);
 
         // SearchView
         if (AXEmojiManager.isAXEmojiView(emojiPager.getPage(0))) {
@@ -68,56 +72,23 @@ public class EmojiPopupViewActivity extends AppCompatActivity {
             });
         }
 
-        layout.hideAndOpenKeyboard();
-        edt.setOnClickListener(view -> layout.openKeyboard());
+        panelHost.getExtensionPanel().setOnActionClickListener((item, position) ->
+                Toast.makeText(this, getString(R.string.chat_action_clicked, item.getTitle()), Toast.LENGTH_SHORT).show());
 
-        emojiImg.setOnClickListener(view -> {
-            if (isShowing){
-                layout.openKeyboard();
-            }else{
-                layout.show();
+        edt.setOnTouchListener((view, event) -> {
+            if (event.getAction() == MotionEvent.ACTION_UP) {
+                inputPanelController.onInputClicked();
             }
+            return false;
         });
+        plusImg.setOnClickListener(view -> inputPanelController.onPlusButtonClicked());
+        emojiImg.setOnClickListener(view -> inputPanelController.onEmojiButtonClicked());
+
 
         findViewById(R.id.send_emoji).setOnClickListener(view -> {
             if (!TextUtils.isEmpty(edt.getText())){
                 textView.setText(edt.getText().toString());
                 edt.setText("");
-            }
-        });
-
-        layout.setPopupListener(new SimplePopupAdapter() {
-            @Override
-            public void onShow() {
-                updateButton(true);
-            }
-
-            @Override
-            public void onDismiss() {
-                updateButton(false);
-            }
-
-            @Override
-            public void onKeyboardOpened(int height) {
-                updateButton(false);
-            }
-
-            @Override
-            public void onKeyboardClosed() {
-                updateButton(layout.isShowing());
-            }
-
-            private void updateButton(boolean emoji){
-                if (isShowing==emoji) return;
-                isShowing = emoji;
-                Drawable dr;
-                if (emoji){
-                    dr = AppCompatResources.getDrawable(EmojiPopupViewActivity.this, R.drawable.ic_msg_panel_kb);
-                }else {
-                    dr = AppCompatResources.getDrawable(EmojiPopupViewActivity.this, R.drawable.ic_msg_panel_smiles);
-                }
-                DrawableCompat.setTint(DrawableCompat.wrap(dr), color);
-                emojiImg.setImageDrawable(dr);
             }
         });
     }

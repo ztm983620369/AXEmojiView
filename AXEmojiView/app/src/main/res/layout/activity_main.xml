@@ -81,7 +81,7 @@
         android:checked="false"
         android:text="Dark Theme" />
 
-    <com.aghajari.emojiview.view.AXEmojiButton
+    <androidx.appcompat.widget.AppCompatButton
         android:id="@+id/start_emoji_activity"
         android:text="Start Emoji Activity"
         android:textColor="@android:color/white"

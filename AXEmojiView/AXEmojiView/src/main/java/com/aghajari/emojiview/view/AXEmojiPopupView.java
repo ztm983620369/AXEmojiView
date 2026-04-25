@@ -24,6 +24,7 @@ import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -31,6 +32,7 @@ import android.os.ResultReceiver;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.autofill.AutofillManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -121,16 +123,16 @@ public class AXEmojiPopupView extends FrameLayout implements AXPopupInterface {
     }
 
     void updateKeyboardStateOpened(final int keyboardHeight) {
+        final boolean measureForPopup = needToOpen;
         isKeyboardOpen = true;
-        if (this.keyboardHeight <= 0 || needToOpen) {
+        if (this.keyboardHeight <= 0 || needToOpen || !isShowing) {
             this.keyboardHeight = keyboardHeight;
             popupWindowHeight = keyboardHeight;
             Utils.updateKeyboardHeight(context, keyboardHeight);
         }
         lp.height = findHeight(popupWindowHeight);
-        if (listener != null) listener.onKeyboardOpened(findHeightWithSearchView(popupWindowHeight));
 
-        if (needToOpen) {
+        if (measureForPopup) {
             this.setLayoutParams(lp);
             needToOpen = false;
             Utils.hideKeyboard(ap);
@@ -142,6 +144,9 @@ public class AXEmojiPopupView extends FrameLayout implements AXPopupInterface {
              show();
              }*/
             show();
+
+        } else if (!isShowing || isShowingSearchView()) {
+            if (listener != null) listener.onKeyboardOpened(findHeightWithSearchView(popupWindowHeight));
 
         //} else {
             //disable anim
@@ -161,6 +166,8 @@ public class AXEmojiPopupView extends FrameLayout implements AXPopupInterface {
         isKeyboardOpen = false;
         isShowing = getParent()!=null && lp.height > MIN_KEYBOARD_HEIGHT;
 
+        pendingKeyboardSwitch = false;
+
         if (listener != null) {
             listener.onKeyboardClosed();
         }
@@ -170,10 +177,46 @@ public class AXEmojiPopupView extends FrameLayout implements AXPopupInterface {
          }*/
     }
 
+    int prepareForKeyboard() {
+        hideSearchView(false);
+        int reservedHeight = 0;
+        if (isShowing || getParent() != null) {
+            reservedHeight = Math.max(lp.height, findHeight(popupWindowHeight));
+        }
+
+        pendingKeyboardSwitch = false;
+        needToOpen = false;
+        endRunningAnimations();
+
+        if (searchView != null && searchView.isShowing()) {
+            removeSearchView(false);
+        }
+
+        content.dismiss();
+        isShowing = false;
+        lp.height = 0;
+        lp.topMargin = 0;
+        lp.bottomMargin = 0;
+
+        if (getParent() != null) {
+            try {
+                ap.removeView(this);
+            } catch (Exception ignore) {
+            }
+        }
+
+        return Math.max(0, reservedHeight);
+    }
+
     int popupWindowHeight;
     boolean needToOpen = false;
+    boolean pendingKeyboardSwitch = false;
 
     private int animFrom;
+
+    private boolean hasKnownPopupHeight() {
+        return popupWindowHeight > 0 || minHeight > 0;
+    }
 
     public void toggle() {
         AXEmojiManager.setUsingPopupWindow(false);
@@ -185,7 +228,7 @@ public class AXEmojiPopupView extends FrameLayout implements AXPopupInterface {
                 ap.removeView(this);
             }
             // this is needed because something might have cleared the insets listener
-            if (popupWindowHeight > 0) {
+            if (hasKnownPopupHeight()) {
                 needToOpen = false;
                 lp.height = findHeight(popupWindowHeight);
                 ap.addView(this, lp);
@@ -210,12 +253,13 @@ public class AXEmojiPopupView extends FrameLayout implements AXPopupInterface {
 
     public void show() {
         AXEmojiManager.setUsingPopupWindow(false);
+        pendingKeyboardSwitch = false;
         hideSearchView(false);
 
         animFrom = lp.height;
 
         //if (isAnimRunning) return;
-        if (popupWindowHeight == 0) {
+        if (!hasKnownPopupHeight()) {
             needToOpen = true;
             if (this.getParent() != null) {
                 ap.removeView(this);
@@ -244,6 +288,40 @@ public class AXEmojiPopupView extends FrameLayout implements AXPopupInterface {
         showAtBottom();
     }
 
+    void openKeyboard() {
+        hideSearchView(false);
+        pendingKeyboardSwitch = false;
+
+        editText.setFocusable(true);
+        editText.setFocusableInTouchMode(true);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            editText.setShowSoftInputOnFocus(true);
+        }
+        editText.requestFocus();
+        showKeyboardNow();
+        editText.post(this::showKeyboardNow);
+        editText.postDelayed(this::showKeyboardNow, 120);
+    }
+
+    private void showKeyboardNow() {
+        if (!editText.hasFocus()) {
+            editText.requestFocus();
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && editText.getWindowInsetsController() != null) {
+            editText.getWindowInsetsController().show(WindowInsets.Type.ime());
+        }
+
+        InputMethodManager imm = (InputMethodManager) getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.showSoftInput(editText, InputMethodManager.SHOW_FORCED);
+        }
+    }
+
+    boolean shouldReserveKeyboardHeight() {
+        return !isShowing || isShowingSearchView();
+    }
+
 
     public boolean isShowing() {
         return isShowing;
@@ -268,6 +346,7 @@ public class AXEmojiPopupView extends FrameLayout implements AXPopupInterface {
     }
 
     public void dismiss() {
+        pendingKeyboardSwitch = false;
         hideSearchView(false);
         animFrom = lp.height;
         //if (isAnimRunning) return;
@@ -297,6 +376,7 @@ public class AXEmojiPopupView extends FrameLayout implements AXPopupInterface {
     boolean ignoreCall = false;
 
     public void onlyHide() {
+        pendingKeyboardSwitch = false;
         ignoreCall = true;
         animFrom = lp.height;
         anim(false);
@@ -335,6 +415,7 @@ public class AXEmojiPopupView extends FrameLayout implements AXPopupInterface {
         content.dismiss();
         //this.isAnimRunning = false;
         this.isShowing = false;
+        pendingKeyboardSwitch = false;
 
         //lp.height = 0;
         //if (this.getParent() != null) ap.removeView(this);
@@ -448,11 +529,7 @@ public class AXEmojiPopupView extends FrameLayout implements AXPopupInterface {
     long animationDuration = 250;
 
     void loadAnimation(int from, int to, final boolean remove){
-        try {
-            if (valueAnimator != null && valueAnimator.isRunning()) {
-                valueAnimator.end();
-            }
-        }catch (Exception ignore){}
+        endRunningAnimations();
 
         if (!animationEnabled || isKeyboardOpen) {
             lp.bottomMargin = to;
@@ -485,6 +562,18 @@ public class AXEmojiPopupView extends FrameLayout implements AXPopupInterface {
         });
         valueAnimator.setDuration(animationDuration);
         valueAnimator.start();
+    }
+
+    private void endRunningAnimations() {
+        try {
+            if (valueAnimator != null && valueAnimator.isRunning()) {
+                valueAnimator.end();
+            }
+            if (searchViewValueAnimator != null && searchViewValueAnimator.isRunning()) {
+                searchViewValueAnimator.end();
+            }
+        } catch (Exception ignore) {
+        }
     }
 
     ValueAnimator searchViewValueAnimator = null;

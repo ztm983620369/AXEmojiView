@@ -1,3 +1,12 @@
 <resources>
     <string name="app_name">EmojiView</string>
+    <string name="chat_action_album">Album</string>
+    <string name="chat_action_camera">Camera</string>
+    <string name="chat_action_file">Files</string>
+    <string name="chat_action_location">Location</string>
+    <string name="chat_action_contact">Contact</string>
+    <string name="chat_action_favorite">Favorites</string>
+    <string name="chat_action_voice_call">Voice Call</string>
+    <string name="chat_action_music">Music</string>
+    <string name="chat_action_clicked">%1$s clicked</string>
 </resources>

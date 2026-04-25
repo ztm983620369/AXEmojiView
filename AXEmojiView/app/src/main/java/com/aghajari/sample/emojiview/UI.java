@@ -182,7 +182,7 @@ public class UI {
         emojiPager.setOnEmojiPageChangedListener((emojiPager1, base, position) -> {
             Drawable drawable1;
             if (AXEmojiManager.isAXEmojiView(base)){
-                drawable1 = context.getResources().getDrawable(R.drawable.emoji_backspace);
+                drawable1 = context.getResources().getDrawable(com.aghajari.emojiview.R.drawable.emoji_backspace);
                 Utils.enableBackspaceTouch(footer, emojiPager1.getEditText());
                 footer.setOnClickListener(null);
             }else {

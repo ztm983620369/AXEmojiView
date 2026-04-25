@@ -1,0 +1,89 @@
+if (!project.hasProperty('publishedArtifactId')) {
+    ext.publishedArtifactId = project.name
+}
+
+def deployInfo = rootProject.ext.deployInfo
+def publishedArtifactId = project.property('publishedArtifactId').toString()
+
+tasks.register('androidJavadoc', Javadoc) {
+    source = android.sourceSets.main.java.srcDirs
+    classpath += files(android.bootClasspath)
+    classpath += configurations.getByName('releaseCompileClasspath')
+    destinationDir = file("$buildDir/docs/javadoc")
+    failOnError = false
+    exclude '**/BuildConfig.java', '**/R.java', '**/R$*.java'
+}
+
+tasks.register('javadocJar', Jar) {
+    dependsOn tasks.named('androidJavadoc')
+    archiveClassifier.set('javadoc')
+    from(layout.buildDirectory.dir('docs/javadoc'))
+}
+
+tasks.withType(Javadoc).configureEach {
+    options.addStringOption('Xdoclint:none', '-quiet')
+    options.addStringOption('encoding', 'UTF-8')
+    options.addStringOption('charSet', 'UTF-8')
+}
+
+publishing {
+    publications {
+        register('release', MavenPublication) {
+            groupId = deployInfo.getProperty('groupId')
+            artifactId = publishedArtifactId
+            version = deployInfo.getProperty('version')
+            artifact(tasks.named('javadocJar'))
+
+            pom {
+                name = publishedArtifactId
+                packaging = 'aar'
+                description = 'An advanced library that adds emoji and sticker support to Android applications.'
+                url = deployInfo.getProperty('siteUrl')
+
+                scm {
+                    connection = deployInfo.getProperty('gitUrl')
+                    developerConnection = deployInfo.getProperty('gitUrl')
+                    url = deployInfo.getProperty('siteUrl')
+                }
+
+                licenses {
+                    license {
+                        name = 'The Apache License, Version 2.0'
+                        url = 'https://www.apache.org/licenses/LICENSE-2.0.txt'
+                    }
+                }
+
+                developers {
+                    developer {
+                        id = 'Aghajari'
+                        name = 'AmirHossein Aghajari'
+                        email = 'amirhossein.aghajari.82@gmail.com'
+                    }
+                }
+            }
+        }
+    }
+}
+
+afterEvaluate {
+    publishing {
+        publications {
+            named('release', MavenPublication) {
+                from components.release
+            }
+        }
+    }
+}
+
+signing {
+    def signingKey = rootProject.ext['signing.key']
+    def signingPassword = rootProject.ext['signing.password']
+    if (signingKey && signingPassword) {
+        useInMemoryPgpKeys(
+                rootProject.ext['signing.keyId'],
+                signingKey,
+                signingPassword,
+        )
+        sign publishing.publications
+    }
+}

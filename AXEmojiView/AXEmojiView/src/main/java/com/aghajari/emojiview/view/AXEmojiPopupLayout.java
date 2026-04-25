@@ -20,14 +20,18 @@ package com.aghajari.emojiview.view;
 
 import android.content.Context;
 import android.graphics.drawable.ColorDrawable;
+import android.os.Build;
 import android.os.Handler;
 import android.util.AttributeSet;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowManager;
-import android.view.inputmethod.InputMethodManager;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.PopupWindow;
+
+import android.graphics.Insets;
+
 import com.aghajari.emojiview.listener.PopupListener;
 import com.aghajari.emojiview.search.AXEmojiSearchView;
 import com.aghajari.emojiview.utils.Utils;
@@ -40,6 +44,11 @@ public class AXEmojiPopupLayout extends FrameLayout implements AXPopupInterface 
     private View keyboard;
     protected boolean changeHeightWithKeyboard = true;
     protected KeyboardHeightProvider heightProvider = null;
+    private final Handler keyboardMonitorHandler = new Handler();
+    private boolean keyboardMonitorRunning = false;
+    private boolean keyboardSeenByMonitor = false;
+    private long keyboardMonitorStartTime = 0L;
+    private boolean keyboardModeActive = false;
 
     public AXEmojiPopupLayout(Context context) {
         this(context, null);
@@ -107,17 +116,28 @@ public class AXEmojiPopupLayout extends FrameLayout implements AXPopupInterface 
 
     @Override
     public void toggle() {
-        if (popupView != null) popupView.toggle();
+        if (popupView != null) {
+            if (!popupView.isShowing()) {
+                leaveKeyboardMode();
+            }
+            popupView.toggle();
+        }
     }
 
     @Override
     public void show() {
-        if (popupView != null) popupView.show();
+        if (popupView != null) {
+            leaveKeyboardMode();
+            popupView.show();
+        }
     }
 
     @Override
     public void dismiss() {
-        if (popupView != null) popupView.dismiss();
+        if (popupView != null) {
+            leaveKeyboardMode();
+            popupView.dismiss();
+        }
     }
 
     @Override
@@ -130,19 +150,27 @@ public class AXEmojiPopupLayout extends FrameLayout implements AXPopupInterface 
     }
 
     public void hideAndOpenKeyboard() {
-        popupView.dismiss();
-        popupView.editText.setFocusable(true);
-        popupView.editText.requestFocus();
-        InputMethodManager imm = (InputMethodManager) popupView.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
-        imm.showSoftInput(popupView.editText, InputMethodManager.SHOW_IMPLICIT);
+        if (popupView != null) {
+            keyboardModeActive = true;
+            int reservedHeight = popupView.prepareForKeyboard();
+            if (reservedHeight > 0) {
+                setKeyboardPlaceholderHeight(reservedHeight);
+            }
+            popupView.openKeyboard();
+            startKeyboardMonitor();
+            requestApplyInsets();
+            postDelayed(this::requestApplyInsets, 80);
+        }
     }
 
     public void openKeyboard() {
-        popupView.hideSearchView(true);
-        popupView.editText.setFocusable(true);
-        popupView.editText.requestFocus();
-        InputMethodManager imm = (InputMethodManager) popupView.getContext().getSystemService(Context.INPUT_METHOD_SERVICE);
-        imm.showSoftInput(popupView.editText, InputMethodManager.SHOW_IMPLICIT);
+        if (popupView != null) {
+            keyboardModeActive = true;
+            popupView.openKeyboard();
+            startKeyboardMonitor();
+            requestApplyInsets();
+            postDelayed(this::requestApplyInsets, 80);
+        }
     }
 
     public void updateKeyboardStateOpened(int height) {
@@ -164,7 +192,42 @@ public class AXEmojiPopupLayout extends FrameLayout implements AXPopupInterface 
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        leaveKeyboardMode();
         if (heightProvider != null) heightProvider.close();
+    }
+
+    @Override
+    public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        if (Build.VERSION.SDK_INT >= 30 && popupView != null && isInputKeyboardOwner()) {
+            boolean imeVisible = insets.isVisible(WindowInsets.Type.ime());
+            if (imeVisible) {
+                keyboardModeActive = true;
+                Insets imeInsets = insets.getInsets(WindowInsets.Type.ime());
+                int keyboardHeight = imeInsets.bottom;
+                keyboardSeenByMonitor = true;
+                popupView.updateKeyboardStateOpened(keyboardHeight);
+                if (changeHeightWithKeyboard) {
+                    setKeyboardPlaceholderHeight(keyboardHeight);
+                }
+                if (!keyboardMonitorRunning) {
+                    startKeyboardMonitor();
+                }
+            } else if (keyboardSeenByMonitor || keyboardModeActive) {
+                popupView.updateKeyboardStateClosed();
+                leaveKeyboardMode();
+            }
+        }
+        return super.onApplyWindowInsets(insets);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasWindowFocus) {
+        super.onWindowFocusChanged(hasWindowFocus);
+        if (hasWindowFocus) {
+            post(this::restoreKeyboardModeIfNeeded);
+            postDelayed(this::restoreKeyboardModeIfNeeded, 80);
+            requestApplyInsets();
+        }
     }
 
     public void setMaxHeight(int maxHeight) {
@@ -318,12 +381,122 @@ public class AXEmojiPopupLayout extends FrameLayout implements AXPopupInterface 
          */
         private void handleOnGlobalLayout() {
             if (layout.popupView == null || layout.popupView.getVisibility() == GONE) return;
-            final int keyboardHeight = Utils.getInputMethodHeight(popupView.getContext(), layout.popupView.rootView);
+            final int keyboardHeight = layout.getCurrentKeyboardHeight();
             layout.popupView.updateKeyboardState(keyboardHeight);
-            if (layout.changeHeightWithKeyboard) {
-                layout.keyboard.getLayoutParams().height = keyboardHeight;
-                layout.requestLayout();
+            if (layout.changeHeightWithKeyboard && layout.keyboardModeActive) {
+                int reservedKeyboardHeight = layout.popupView.shouldReserveKeyboardHeight() ? keyboardHeight : 0;
+                layout.setKeyboardPlaceholderHeight(reservedKeyboardHeight);
             }
         }
+    }
+
+    private void setKeyboardPlaceholderHeight(int height) {
+        if (keyboard == null || keyboard.getLayoutParams() == null) return;
+        if (keyboard.getLayoutParams().height == height) return;
+        keyboard.getLayoutParams().height = height;
+        keyboard.requestLayout();
+        requestLayout();
+    }
+
+    private final Runnable keyboardMonitorRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (!keyboardMonitorRunning || popupView == null || popupView.isShowing()) {
+                stopKeyboardMonitor();
+                return;
+            }
+
+            int keyboardHeight = getCurrentKeyboardHeight();
+            if (keyboardHeight > Utils.dpToPx(getContext(), AXEmojiPopupView.MIN_KEYBOARD_HEIGHT)) {
+                keyboardSeenByMonitor = true;
+                popupView.updateKeyboardStateOpened(keyboardHeight);
+                if (changeHeightWithKeyboard) {
+                    setKeyboardPlaceholderHeight(keyboardHeight);
+                }
+                keyboardMonitorHandler.postDelayed(this, 120);
+                return;
+            }
+
+            if (keyboardSeenByMonitor || System.currentTimeMillis() - keyboardMonitorStartTime > 1200) {
+                popupView.updateKeyboardStateClosed();
+                leaveKeyboardMode();
+                return;
+            }
+
+            keyboardMonitorHandler.postDelayed(this, 80);
+        }
+    };
+
+    private void startKeyboardMonitor() {
+        stopKeyboardMonitor();
+        keyboardMonitorRunning = true;
+        keyboardSeenByMonitor = false;
+        keyboardMonitorStartTime = System.currentTimeMillis();
+        keyboardMonitorHandler.post(keyboardMonitorRunnable);
+    }
+
+    private void stopKeyboardMonitor() {
+        keyboardMonitorRunning = false;
+        keyboardSeenByMonitor = false;
+        keyboardMonitorHandler.removeCallbacks(keyboardMonitorRunnable);
+    }
+
+    private void leaveKeyboardMode() {
+        keyboardModeActive = false;
+        stopKeyboardMonitor();
+        setKeyboardPlaceholderHeight(0);
+    }
+
+    private void restoreKeyboardModeIfNeeded() {
+        if (!isInputKeyboardOwner()) {
+            return;
+        }
+
+        int keyboardHeight = getCurrentKeyboardHeight();
+        if (keyboardHeight > Utils.dpToPx(getContext(), AXEmojiPopupView.MIN_KEYBOARD_HEIGHT)) {
+            keyboardModeActive = true;
+            keyboardSeenByMonitor = true;
+            popupView.updateKeyboardStateOpened(keyboardHeight);
+            if (changeHeightWithKeyboard) {
+                setKeyboardPlaceholderHeight(keyboardHeight);
+            }
+            if (!keyboardMonitorRunning) {
+                startKeyboardMonitor();
+            }
+        } else if (keyboardModeActive) {
+            popupView.updateKeyboardStateClosed();
+            leaveKeyboardMode();
+        }
+    }
+
+    private boolean isInputKeyboardOwner() {
+        return popupView != null && !popupView.isShowing() && popupView.editText.hasFocus();
+    }
+
+    private int getCurrentKeyboardHeight() {
+        if (popupView == null) return 0;
+
+        Boolean imeVisible = isImeVisible();
+        if (Boolean.FALSE.equals(imeVisible)) {
+            return 0;
+        }
+
+        return Utils.getInputMethodHeight(popupView.getContext(), popupView.rootView);
+    }
+
+    private Boolean isImeVisible() {
+        if (Build.VERSION.SDK_INT < 30) {
+            return null;
+        }
+
+        WindowInsets insets = getRootWindowInsets();
+        if (insets == null && popupView != null) {
+            insets = popupView.rootView.getRootWindowInsets();
+        }
+        if (insets == null) {
+            return null;
+        }
+
+        return insets.isVisible(WindowInsets.Type.ime());
     }
 }

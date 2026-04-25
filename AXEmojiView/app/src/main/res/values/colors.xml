@@ -10,4 +10,9 @@
     <color name="darkPrimaryDark">#1B242D</color>
     <color name="darkAccent">#82ADD9</color>
 
+    <color name="chatPanelBackground">#F3F5F7</color>
+    <color name="chatPanelSurface">#FFFFFFFF</color>
+    <color name="chatPanelText">#5E6670</color>
+    <color name="chatPanelIconTint">#1F2329</color>
+
 </resources>

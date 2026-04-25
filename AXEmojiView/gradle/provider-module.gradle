@@ -1,0 +1,49 @@
+if (!project.hasProperty('libraryNamespace')) {
+    throw new GradleException("Missing libraryNamespace for ${project.path}")
+}
+
+def androidConfig = rootProject.ext.androidConfig
+def versions = rootProject.ext.versions
+def moduleNamespace = project.property('libraryNamespace').toString()
+
+android {
+    namespace moduleNamespace
+    compileSdk androidConfig.compileSdk
+
+    defaultConfig {
+        minSdk androidConfig.minSdk
+        targetSdk androidConfig.targetSdk
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility rootProject.ext.javaCompatibility
+        targetCompatibility rootProject.ext.javaCompatibility
+    }
+
+    publishing {
+        singleVariant('release') {
+            withSourcesJar()
+        }
+    }
+}
+
+dependencies {
+    implementation "androidx.appcompat:appcompat:${versions.appcompat}"
+    implementation "androidx.annotation:annotation:${versions.annotation}"
+    implementation project(':AXEmojiView')
+
+    testImplementation "junit:junit:${versions.junit4}"
+    androidTestImplementation "androidx.test.ext:junit:${versions.androidxTestExtJunit}"
+    androidTestImplementation "androidx.test.espresso:espresso-core:${versions.espresso}"
+}
+
+apply from: rootProject.file('gradle/android-library-publish.gradle')

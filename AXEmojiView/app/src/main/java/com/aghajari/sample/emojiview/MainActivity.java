@@ -5,13 +5,13 @@ import android.content.Intent;
 import android.os.Bundle;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.AppCompatButton;
 
 import android.widget.Switch;
 
 import com.aghajari.emojiview.AXEmojiUtils;
 
 import com.aghajari.emojiview.preset.AXPresetEmojiLoader;
-import com.aghajari.emojiview.view.AXEmojiButton;
 import com.aghajari.sample.emojiview.activity.DarkActivity;
 import com.aghajari.sample.emojiview.activity.EmojiActivity;
 import com.aghajari.sample.emojiview.activity.EmojiPopupViewActivity;
@@ -36,7 +36,7 @@ public class MainActivity extends AppCompatActivity {
         final Switch mPopupView = findViewById(R.id.popup_view);
         final Switch mDarkTheme = findViewById(R.id.dark_theme);
 
-        final AXEmojiButton btn = findViewById(R.id.start_emoji_activity);
+        final AppCompatButton btn = findViewById(R.id.start_emoji_activity);
 
         AXPresetEmojiLoader.preloadEmoji(AXEmojiUtils.getEmojiUnicode(0x1f60d),
                 emoji -> {

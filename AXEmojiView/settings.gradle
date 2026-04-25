@@ -1,12 +1,31 @@
-include ':AXEmojiView'
-include ':app'
-rootProject.name = "EmojiView"
-include ':AXEmojiView-iOSProvider'
-include ':AXEmojiView-FacebookProvider'
-include ':AXEmojiView-WhatsAppProvider'
-include ':AXEmojiView-EmojidexProvider'
-include ':AXEmojiView-AppleProvider'
-include ':AXEmojiView-GoogleProvider'
-include ':AXEmojiView-TwitterProvider'
-include ':AXEmojiView-SamsungProvider'
-include ':AXEmojiView-Microsoft3DProvider'
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(org.gradle.api.initialization.resolve.RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'EmojiView'
+
+include(
+        ':AXEmojiView',
+        ':app',
+        ':AXEmojiView-iOSProvider',
+        ':AXEmojiView-FacebookProvider',
+        ':AXEmojiView-WhatsAppProvider',
+        ':AXEmojiView-EmojidexProvider',
+        ':AXEmojiView-AppleProvider',
+        ':AXEmojiView-GoogleProvider',
+        ':AXEmojiView-TwitterProvider',
+        ':AXEmojiView-SamsungProvider',
+        ':AXEmojiView-Microsoft3DProvider',
+)
