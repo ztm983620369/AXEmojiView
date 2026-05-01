@@ -29,6 +29,11 @@
         android:background="@color/darkPrimary"
         android:elevation="10dp">
 
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1px"
+            android:background="@color/darkPrimaryDark" />
+
         <LinearLayout
             android:id="@+id/edt_parent"
             android:layout_width="match_parent"
@@ -37,47 +42,103 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingLeft="6dp"
-            android:paddingRight="4dp">
+            android:paddingRight="6dp">
 
-            <com.aghajari.emojiview.view.AXEmojiEditText
-                android:id="@+id/edt"
+            <androidx.appcompat.widget.AppCompatImageView
+                android:id="@+id/voiceView"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:padding="5dp"
+                android:tint="#677382"
+                app:srcCompat="@drawable/ic_wechat_voice" />
+
+            <FrameLayout
+                android:id="@+id/inputBox"
                 android:layout_width="0dp"
-                android:layout_height="match_parent"
+                android:layout_height="40dp"
+                android:layout_marginLeft="2dp"
+                android:layout_marginRight="6dp"
                 android:layout_weight="1"
-                android:textColor="@android:color/white"
-                android:textColorHint="@android:color/tertiary_text_light"
-                android:background="@color/darkPrimary"
-                android:hint="enter your message ..." />
+                android:background="@drawable/chat_input_text_dark_bg">
+
+                <com.aghajari.emojiview.view.AXEmojiEditText
+                    android:id="@+id/edt"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@android:color/transparent"
+                    android:gravity="center_vertical"
+                    android:includeFontPadding="false"
+                    android:maxLines="1"
+                    android:paddingLeft="12dp"
+                    android:paddingRight="38dp"
+                    android:singleLine="true"
+                    android:textColor="@android:color/white"
+                    android:textSize="18sp" />
+
+                <androidx.appcompat.widget.AppCompatImageView
+                    android:id="@+id/inputMicView"
+                    android:layout_width="38dp"
+                    android:layout_height="match_parent"
+                    android:layout_gravity="end"
+                    android:paddingLeft="8dp"
+                    android:paddingTop="7dp"
+                    android:paddingRight="8dp"
+                    android:paddingBottom="7dp"
+                    android:tint="#677382"
+                    app:srcCompat="@drawable/ic_wechat_mic" />
+
+                <TextView
+                    android:id="@+id/voiceHoldView"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/chat_voice_hold_dark_bg"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:text="@string/chat_voice_hold"
+                    android:textColor="@android:color/white"
+                    android:textSize="17sp"
+                    android:visibility="gone" />
+
+            </FrameLayout>
 
             <androidx.appcompat.widget.AppCompatImageView
                 android:id="@+id/emojiView"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:layout_marginLeft="8dp"
+                android:layout_width="44dp"
+                android:layout_height="46dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:padding="5dp"
                 android:tint="#677382"
-                app:srcCompat="@drawable/ic_msg_panel_smiles" />
+                app:srcCompat="@drawable/ic_wechat_smile" />
 
             <androidx.appcompat.widget.AppCompatImageView
                 android:id="@+id/plusView"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="44dp"
+                android:layout_height="46dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:padding="5dp"
                 android:tint="#677382"
-                app:srcCompat="@android:drawable/ic_input_add" />
+                app:srcCompat="@drawable/ic_wechat_plus" />
 
-            <androidx.appcompat.widget.AppCompatImageView
+            <TextView
                 android:id="@+id/send_emoji"
-                android:layout_width="45dp"
-                android:layout_height="match_parent"
-                android:layout_marginLeft="8dp"
-                android:tint="@color/darkAccent"
-                app:srcCompat="@drawable/attach_send" />
+                android:layout_width="52dp"
+                android:layout_height="36dp"
+                android:background="@drawable/chat_input_send_bg"
+                android:gravity="center"
+                android:includeFontPadding="false"
+                android:text="@string/chat_send"
+                android:textColor="@android:color/white"
+                android:textSize="15sp"
+                android:visibility="gone" />
 
         </LinearLayout>
 
         <com.aghajari.emojiview.view.AXEmojiPopupLayout
             android:id="@+id/layout"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content" />
+            android:layout_height="wrap_content"
+            android:background="@drawable/chat_extension_panel_bg" />
 
     </LinearLayout>
 

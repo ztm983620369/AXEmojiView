@@ -2,6 +2,7 @@ package com.aghajari.sample.emojiview.panel;
 
 import android.content.Context;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 
 import androidx.annotation.DrawableRes;
 import androidx.appcompat.widget.AppCompatImageView;
@@ -22,31 +23,43 @@ public class ChatInputPanelController {
     private final AXEmojiEditText editText;
     private final AppCompatImageView plusButton;
     private final AppCompatImageView emojiButton;
+    private final int iconColor;
 
     private ChatInputMode currentMode = ChatInputMode.NONE;
     private int panelHeight = 0;
+    private final int emojiPanelExtraHeight;
+    private boolean switchingToKeyboard = false;
 
     public ChatInputPanelController(Context context,
                                     AXEmojiPopupLayout emojiLayout,
                                     ChatInputPanelHost panelHost,
                                     AXEmojiEditText editText,
                                     AppCompatImageView plusButton,
-                                    AppCompatImageView emojiButton) {
+                                    AppCompatImageView emojiButton,
+                                    int iconColor) {
         this.context = context;
         this.emojiLayout = emojiLayout;
         this.panelHost = panelHost;
         this.editText = editText;
         this.plusButton = plusButton;
         this.emojiButton = emojiButton;
+        this.iconColor = iconColor;
+        emojiPanelExtraHeight = Utils.dp(context, 10);
         panelHeight = Math.max(Utils.getKeyboardHeight(context, 0), Utils.dp(context, 264));
         panelHost.setPanelHeight(panelHeight);
         emojiLayout.setMinHeight(panelHeight);
+        emojiLayout.setChangeHeightWithKeyboard(true);
         installPopupListener();
         updateButtons();
     }
 
     public void openKeyboard() {
+        setSoftInputOnFocus(true);
         focusEditText();
+        if (currentMode == ChatInputMode.EMOJI) {
+            switchingToKeyboard = true;
+            setMode(ChatInputMode.KEYBOARD);
+        }
         if (emojiLayout.isShowing()) {
             emojiLayout.hideAndOpenKeyboard();
         } else {
@@ -60,18 +73,28 @@ public class ChatInputPanelController {
 
     public void onEmojiButtonClicked() {
         if (currentMode == ChatInputMode.EMOJI) {
-            openKeyboard();
+            setSoftInputOnFocus(true);
+            switchingToKeyboard = true;
+            setMode(ChatInputMode.KEYBOARD);
+            emojiLayout.hideAndOpenKeyboard();
             return;
         }
+        setSoftInputOnFocus(false);
+        emojiLayout.hideSearchView();
         panelHost.showEmojiPanel();
         emojiLayout.show();
     }
 
     public void onPlusButtonClicked() {
         if (currentMode == ChatInputMode.PLUS) {
-            openKeyboard();
+            setSoftInputOnFocus(true);
+            emojiLayout.hideAndOpenKeyboard();
             return;
         }
+        if (currentMode == ChatInputMode.EMOJI) {
+            setMode(ChatInputMode.PLUS);
+        }
+        setSoftInputOnFocus(false);
         emojiLayout.hideSearchView();
         panelHost.showPlusPanel();
         emojiLayout.show();
@@ -85,11 +108,17 @@ public class ChatInputPanelController {
         emojiLayout.setPopupListener(new SimplePopupAdapter() {
             @Override
             public void onShow() {
+                setSoftInputOnFocus(false);
+                if (switchingToKeyboard) {
+                    return;
+                }
                 setMode(panelHost.isShowingPlusPanel() ? ChatInputMode.PLUS : ChatInputMode.EMOJI);
             }
 
             @Override
             public void onDismiss() {
+                switchingToKeyboard = false;
+                setSoftInputOnFocus(true);
                 setMode(ChatInputMode.NONE);
             }
 
@@ -98,9 +127,11 @@ public class ChatInputPanelController {
                 int newPanelHeight = Math.max(height, Utils.dp(context, 264));
                 if (newPanelHeight != panelHeight) {
                     panelHeight = newPanelHeight;
-                    panelHost.setPanelHeight(panelHeight);
                     emojiLayout.setMinHeight(panelHeight);
+                    panelHost.setPanelHeight(panelHeight);
                 }
+                setSoftInputOnFocus(true);
+                switchingToKeyboard = false;
                 setMode(ChatInputMode.KEYBOARD);
             }
 
@@ -121,17 +152,31 @@ public class ChatInputPanelController {
         editText.requestFocus();
     }
 
+    private void setSoftInputOnFocus(boolean enabled) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            editText.setShowSoftInputOnFocus(enabled);
+        }
+    }
+
     private void setMode(ChatInputMode mode) {
         if (currentMode == mode) {
             return;
         }
         currentMode = mode;
+        updatePanelHeight();
         updateButtons();
     }
 
+    private void updatePanelHeight() {
+        panelHost.setPanelHeight(panelHeight);
+        emojiLayout.setMinHeight(panelHeight);
+        emojiLayout.setPopupHeightExtension(currentMode == ChatInputMode.EMOJI ? emojiPanelExtraHeight : 0,
+                emojiLayout.isShowing());
+    }
+
     private void updateButtons() {
-        setIcon(plusButton, currentMode == ChatInputMode.PLUS ? R.drawable.ic_msg_panel_kb : android.R.drawable.ic_input_add);
-        setIcon(emojiButton, currentMode == ChatInputMode.EMOJI ? R.drawable.ic_msg_panel_kb : R.drawable.ic_msg_panel_smiles);
+        setIcon(plusButton, R.drawable.ic_wechat_plus);
+        setIcon(emojiButton, currentMode == ChatInputMode.EMOJI ? R.drawable.ic_wechat_keyboard : R.drawable.ic_wechat_smile);
     }
 
     private void setIcon(AppCompatImageView view, @DrawableRes int resId) {
@@ -141,7 +186,7 @@ public class ChatInputPanelController {
             return;
         }
         drawable = DrawableCompat.wrap(drawable.mutate());
-        DrawableCompat.setTint(drawable, 0xFF111111);
+        DrawableCompat.setTint(drawable, iconColor);
         view.setImageDrawable(drawable);
     }
 }

@@ -49,6 +49,10 @@ public class AXEmojiPopupLayout extends FrameLayout implements AXPopupInterface 
     private boolean keyboardSeenByMonitor = false;
     private long keyboardMonitorStartTime = 0L;
     private boolean keyboardModeActive = false;
+    private int pendingKeyboardSwitchHeight = 0;
+    private long pendingKeyboardSwitchFinishAfter = 0L;
+    private static final long KEYBOARD_SWITCH_ANIMATION_DURATION = 360L;
+    private final Runnable pendingKeyboardSwitchFinishRunnable = this::finishPendingKeyboardSwitchAfterAnimation;
 
     public AXEmojiPopupLayout(Context context) {
         this(context, null);
@@ -114,6 +118,14 @@ public class AXEmojiPopupLayout extends FrameLayout implements AXPopupInterface 
         return ((popupView != null) ? popupView.getPopupHeight() : 0);
     }
 
+    public void setVisiblePopupHeight(int height) {
+        if (popupView != null) popupView.setVisiblePopupHeight(height);
+    }
+
+    public void setPopupHeightExtension(int height, boolean animated) {
+        if (popupView != null) popupView.setPopupHeightExtension(height, animated);
+    }
+
     @Override
     public void toggle() {
         if (popupView != null) {
@@ -152,14 +164,17 @@ public class AXEmojiPopupLayout extends FrameLayout implements AXPopupInterface 
     public void hideAndOpenKeyboard() {
         if (popupView != null) {
             keyboardModeActive = true;
-            int reservedHeight = popupView.prepareForKeyboard();
-            if (reservedHeight > 0) {
-                setKeyboardPlaceholderHeight(reservedHeight);
-            }
-            popupView.openKeyboard();
+            int stableHeight = Math.max(popupView.getPopupHeight(), popupView.getMinHeight());
+            pendingKeyboardSwitchHeight = stableHeight;
+            pendingKeyboardSwitchFinishAfter = System.currentTimeMillis() + KEYBOARD_SWITCH_ANIMATION_DURATION;
+            setKeyboardPlaceholderHeight(0);
+            popupView.preparePendingKeyboardSwitch(KEYBOARD_SWITCH_ANIMATION_DURATION);
+            popupView.openKeyboardForPendingSwitch();
             startKeyboardMonitor();
             requestApplyInsets();
             postDelayed(this::requestApplyInsets, 80);
+            keyboardMonitorHandler.removeCallbacks(pendingKeyboardSwitchFinishRunnable);
+            keyboardMonitorHandler.postDelayed(pendingKeyboardSwitchFinishRunnable, KEYBOARD_SWITCH_ANIMATION_DURATION);
         }
     }
 
@@ -205,6 +220,10 @@ public class AXEmojiPopupLayout extends FrameLayout implements AXPopupInterface 
                 Insets imeInsets = insets.getInsets(WindowInsets.Type.ime());
                 int keyboardHeight = imeInsets.bottom;
                 keyboardSeenByMonitor = true;
+                finishPendingKeyboardSwitchIfReady(keyboardHeight);
+                if (popupView.isPendingKeyboardSwitch()) {
+                    return super.onApplyWindowInsets(insets);
+                }
                 popupView.updateKeyboardStateOpened(keyboardHeight);
                 if (changeHeightWithKeyboard) {
                     setKeyboardPlaceholderHeight(keyboardHeight);
@@ -212,6 +231,8 @@ public class AXEmojiPopupLayout extends FrameLayout implements AXPopupInterface 
                 if (!keyboardMonitorRunning) {
                     startKeyboardMonitor();
                 }
+            } else if (popupView.isPendingKeyboardSwitch()) {
+                return super.onApplyWindowInsets(insets);
             } else if (keyboardSeenByMonitor || keyboardModeActive) {
                 popupView.updateKeyboardStateClosed();
                 leaveKeyboardMode();
@@ -252,6 +273,17 @@ public class AXEmojiPopupLayout extends FrameLayout implements AXPopupInterface 
 
     public boolean isPopupAnimationEnabled(){
         return popupView == null || popupView.animationEnabled;
+    }
+
+    public void setChangeHeightWithKeyboard(boolean enabled) {
+        changeHeightWithKeyboard = enabled;
+        if (!enabled) {
+            setKeyboardPlaceholderHeight(0);
+        }
+    }
+
+    public boolean isChangeHeightWithKeyboard() {
+        return changeHeightWithKeyboard;
     }
 
     public void setPopupAnimationDuration(long duration){
@@ -382,8 +414,19 @@ public class AXEmojiPopupLayout extends FrameLayout implements AXPopupInterface 
         private void handleOnGlobalLayout() {
             if (layout.popupView == null || layout.popupView.getVisibility() == GONE) return;
             final int keyboardHeight = layout.getCurrentKeyboardHeight();
-            layout.popupView.updateKeyboardState(keyboardHeight);
+            if (keyboardHeight > Utils.dpToPx(layout.getContext(), AXEmojiPopupView.MIN_KEYBOARD_HEIGHT)
+                    && layout.popupView.isPendingKeyboardSwitch()) {
+                layout.finishPendingKeyboardSwitchIfReady(keyboardHeight);
+                if (!layout.popupView.isPendingKeyboardSwitch()) {
+                    layout.popupView.updateKeyboardStateOpened(keyboardHeight);
+                }
+            } else {
+                layout.popupView.updateKeyboardState(keyboardHeight);
+            }
             if (layout.changeHeightWithKeyboard && layout.keyboardModeActive) {
+                if (layout.popupView.isPendingKeyboardSwitch()) {
+                    return;
+                }
                 int reservedKeyboardHeight = layout.popupView.shouldReserveKeyboardHeight() ? keyboardHeight : 0;
                 layout.setKeyboardPlaceholderHeight(reservedKeyboardHeight);
             }
@@ -401,7 +444,8 @@ public class AXEmojiPopupLayout extends FrameLayout implements AXPopupInterface 
     private final Runnable keyboardMonitorRunnable = new Runnable() {
         @Override
         public void run() {
-            if (!keyboardMonitorRunning || popupView == null || popupView.isShowing()) {
+            if (!keyboardMonitorRunning || popupView == null
+                    || (popupView.isShowing() && !popupView.isPendingKeyboardSwitch())) {
                 stopKeyboardMonitor();
                 return;
             }
@@ -409,8 +453,13 @@ public class AXEmojiPopupLayout extends FrameLayout implements AXPopupInterface 
             int keyboardHeight = getCurrentKeyboardHeight();
             if (keyboardHeight > Utils.dpToPx(getContext(), AXEmojiPopupView.MIN_KEYBOARD_HEIGHT)) {
                 keyboardSeenByMonitor = true;
+                finishPendingKeyboardSwitchIfReady(keyboardHeight);
+                if (popupView.isPendingKeyboardSwitch()) {
+                    keyboardMonitorHandler.postDelayed(this, 120);
+                    return;
+                }
                 popupView.updateKeyboardStateOpened(keyboardHeight);
-                if (changeHeightWithKeyboard) {
+                if (changeHeightWithKeyboard && !popupView.isPendingKeyboardSwitch()) {
                     setKeyboardPlaceholderHeight(keyboardHeight);
                 }
                 keyboardMonitorHandler.postDelayed(this, 120);
@@ -443,6 +492,12 @@ public class AXEmojiPopupLayout extends FrameLayout implements AXPopupInterface 
 
     private void leaveKeyboardMode() {
         keyboardModeActive = false;
+        pendingKeyboardSwitchHeight = 0;
+        pendingKeyboardSwitchFinishAfter = 0L;
+        keyboardMonitorHandler.removeCallbacks(pendingKeyboardSwitchFinishRunnable);
+        if (popupView != null) {
+            popupView.cancelPendingKeyboardSwitch();
+        }
         stopKeyboardMonitor();
         setKeyboardPlaceholderHeight(0);
     }
@@ -456,21 +511,77 @@ public class AXEmojiPopupLayout extends FrameLayout implements AXPopupInterface 
         if (keyboardHeight > Utils.dpToPx(getContext(), AXEmojiPopupView.MIN_KEYBOARD_HEIGHT)) {
             keyboardModeActive = true;
             keyboardSeenByMonitor = true;
+            finishPendingKeyboardSwitchIfReady(keyboardHeight);
             popupView.updateKeyboardStateOpened(keyboardHeight);
-            if (changeHeightWithKeyboard) {
+            if (changeHeightWithKeyboard && !popupView.isPendingKeyboardSwitch()) {
                 setKeyboardPlaceholderHeight(keyboardHeight);
             }
             if (!keyboardMonitorRunning) {
                 startKeyboardMonitor();
             }
         } else if (keyboardModeActive) {
+            if (popupView != null && popupView.isPendingKeyboardSwitch()) {
+                return;
+            }
             popupView.updateKeyboardStateClosed();
             leaveKeyboardMode();
         }
     }
 
     private boolean isInputKeyboardOwner() {
-        return popupView != null && !popupView.isShowing() && popupView.editText.hasFocus();
+        return popupView != null
+                && (!popupView.isShowing() || popupView.isPendingKeyboardSwitch())
+                && popupView.editText.hasFocus();
+    }
+
+    private void finishPendingKeyboardSwitchIfReady(int keyboardHeight) {
+        if (popupView == null || !popupView.isPendingKeyboardSwitch()) {
+            return;
+        }
+        if (System.currentTimeMillis() < pendingKeyboardSwitchFinishAfter) {
+            return;
+        }
+
+        int targetHeight = pendingKeyboardSwitchHeight;
+        int knownKeyboardHeight = Utils.getKeyboardHeight(getContext(), 0);
+        if (knownKeyboardHeight > 0) {
+            targetHeight = targetHeight > 0 ? Math.min(targetHeight, knownKeyboardHeight) : knownKeyboardHeight;
+        }
+        if (targetHeight <= 0) {
+            targetHeight = Math.max(popupView.getPopupHeight(), popupView.getMinHeight());
+        }
+
+        int tolerance = Utils.dpToPx(getContext(), 48);
+        if (keyboardHeight >= Math.max(Utils.dpToPx(getContext(), AXEmojiPopupView.MIN_KEYBOARD_HEIGHT), targetHeight - tolerance)) {
+            finishPendingKeyboardSwitch();
+        }
+    }
+
+    private void finishPendingKeyboardSwitchAfterAnimation() {
+        if (popupView == null || !popupView.isPendingKeyboardSwitch()) {
+            return;
+        }
+        int keyboardHeight = getCurrentKeyboardHeight();
+        if (keyboardHeight <= Utils.dpToPx(getContext(), AXEmojiPopupView.MIN_KEYBOARD_HEIGHT)) {
+            keyboardMonitorHandler.postDelayed(pendingKeyboardSwitchFinishRunnable, 80L);
+            return;
+        }
+        finishPendingKeyboardSwitch();
+        popupView.updateKeyboardStateOpened(keyboardHeight);
+        if (changeHeightWithKeyboard) {
+            setKeyboardPlaceholderHeight(keyboardHeight);
+        }
+    }
+
+    private void finishPendingKeyboardSwitch() {
+        if (popupView == null || !popupView.isPendingKeyboardSwitch()) {
+            return;
+        }
+        popupView.prepareForKeyboard();
+        popupView.cancelPendingKeyboardSwitch();
+        pendingKeyboardSwitchHeight = 0;
+        pendingKeyboardSwitchFinishAfter = 0L;
+        keyboardMonitorHandler.removeCallbacks(pendingKeyboardSwitchFinishRunnable);
     }
 
     private int getCurrentKeyboardHeight() {
